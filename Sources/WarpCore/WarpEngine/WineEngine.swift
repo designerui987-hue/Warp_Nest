@@ -76,6 +76,22 @@ public final class WineEngine: CompatibilityEngineProtocol, @unchecked Sendable 
                     diagnosticNotes: "Wine binary present, but behavioral '--version' check failed (exit=\(out.exitCode), timedOut=\(out.timedOut))."
                 )
             }
+            let srvOut = try await sup.runAsync(
+                executableURL: wineServerURL,
+                arguments: ["-h"],
+                environment: [:],
+                workingDirectory: nil,
+                timeoutSeconds: 8.0
+            )
+            guard srvOut.exitCode == 0, !srvOut.timedOut else {
+                return EngineValidationResult(
+                    status: .blocked,
+                    engineVersion: reportedVersion,
+                    isExecutable: true,
+                    missingDependencies: ["wineserver dynamic dependencies"],
+                    diagnosticNotes: "wineserver failed behavioral check (exit=\(srvOut.exitCode)): \(srvOut.standardError.prefix(200))"
+                )
+            }
             return EngineValidationResult(
                 status: .verified,
                 engineVersion: reportedVersion,

@@ -124,6 +124,8 @@ tar --no-same-owner -xf "${SOURCE_ARCHIVE}" -C "${EXTRACT_TMP}"
 FOUND_WINE_DIR=""
 if [[ -f "${EXTRACT_TMP}/bin/wine" || -f "${EXTRACT_TMP}/bin/wine64" ]]; then
     FOUND_WINE_DIR="${EXTRACT_TMP}"
+elif [[ -f "${EXTRACT_TMP}/wswine.bundle/bin/wine" || -f "${EXTRACT_TMP}/wswine.bundle/bin/wine64" ]]; then
+    FOUND_WINE_DIR="${EXTRACT_TMP}/wswine.bundle"
 elif compgen -G "${EXTRACT_TMP}/*.app/Contents/Resources/wine/bin/wine*" > /dev/null; then
     APP_PATH=$(ls -d "${EXTRACT_TMP}"/*.app | head -n 1)
     FOUND_WINE_DIR="${APP_PATH}/Contents/Resources/wine"
@@ -147,8 +149,8 @@ if [[ -f "${STAGING_DIR}/bin/wine" && ! -f "${STAGING_DIR}/bin/wine64" ]]; then
     ln -s "wine" "${STAGING_DIR}/bin/wine64"
 fi
 
-if ! "${STAGING_DIR}/bin/wine" --version; then
-    echo "ERROR: Staged Wine binary failed behavioral 'wine --version' check; keeping existing runtime."
+if ! "${STAGING_DIR}/bin/wine" --version || ! "${STAGING_DIR}/bin/wineserver" -h >/dev/null 2>&1; then
+    echo "ERROR: Staged Wine/wineserver binary failed behavioral check; keeping existing runtime."
     rm -rf "${STAGING_DIR}" "${EXTRACT_TMP}"
     [[ -z "${LOCAL_TARBALL}" ]] && rm -rf "${TEMP_DIR}"
     exit 1
