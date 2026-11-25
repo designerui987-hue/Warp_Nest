@@ -318,13 +318,13 @@ public actor SteamIntegration {
         }
     }
 
-    /// Builds standard recommended arguments for launching Steam inside Wine.
-    /// `-no-cef-sandbox` is critical on Darwin/macOS because Chromium's sandbox fails in Wine.
-    /// Omits `-cef-disable-gpu` as that causes ANGLE 2D canvas and WebGL black-screens in modern CEF.
-    public func recommendedSteamArguments(smallMode: Bool = false, gamepadUI: Bool = false) -> [String] {
-        var args = [
-            "-no-cef-sandbox"
-        ]
+    /// Builds standard arguments for launching Steam inside Wine.
+    /// Preserves Chromium's sandbox by default (`includeNoSandbox = false`) unless explicitly requested.
+    public func recommendedSteamArguments(smallMode: Bool = false, gamepadUI: Bool = false, includeNoSandbox: Bool = false) -> [String] {
+        var args: [String] = []
+        if includeNoSandbox {
+            args.append("-no-cef-sandbox")
+        }
         if gamepadUI {
             args.append("-gamepadui")
         }

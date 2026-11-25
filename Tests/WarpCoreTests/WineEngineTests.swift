@@ -25,7 +25,7 @@ struct WineEngineTests {
         let mockWine64 = binURL.appendingPathComponent("wine64")
         let mockWineServer = binURL.appendingPathComponent("wineserver")
 
-        let script = "#!/bin/sh\nexit 0\n"
+        let script = "#!/bin/sh\necho \"wine-11.21 (Mock)\"\nexit 0\n"
         try script.write(to: mockWine64, atomically: true, encoding: .utf8)
         try script.write(to: mockWineServer, atomically: true, encoding: .utf8)
 

@@ -127,9 +127,12 @@ public actor SteamSessionController {
             throw SteamIntegrationError.steamNotInstalled(bottle.driveCURL.appendingPathComponent("Program Files (x86)/Steam/Steam.exe"))
         }
 
-        await integration.ensureFontsInstalled()
-        try? await networkDiagnostics.ensureBottleHostsEntry(bottle: bottle)
-        try? await recoveryManager.applyPerExecutableSteamUIOverrides(in: bottle)
+        let isOfficialUnmodified = explicitProfile?.activeProfiles == [.officialUnmodified]
+        if !isOfficialUnmodified {
+            await integration.ensureFontsInstalled()
+            try await networkDiagnostics.ensureBottleHostsEntry(bottle: bottle)
+            try await recoveryManager.applyPerExecutableSteamUIOverrides(in: bottle)
+        }
 
         let profile: SteamCompatibilityProfile
         if let explicitProfile {

@@ -243,22 +243,55 @@ public actor SteamProcessSupervisor {
         return pid
     }
 
-    // MARK: - Lock File Helpers
+    // MARK: - Lock File Helpers (P0-009: PID + executable path + start time)
+
+    private struct SessionLockRecord: Codable {
+        let pid: pid_t
+        let executablePath: String
+        let bottlePath: String
+        let startedAtEpoch: TimeInterval
+    }
 
     private func lockFileURL(for bottle: Bottle) -> URL {
         bottle.rootURL.appendingPathComponent(".warpnest_steam_session.pid")
     }
 
-    private func writeLockPID(_ pid: pid_t, for bottle: Bottle) throws {
-        try String(pid).write(to: lockFileURL(for: bottle), atomically: true, encoding: .utf8)
+    private func writeLockPID(_ pid: pid_t, executableURL: URL? = nil, for bottle: Bottle) throws {
+        let record = SessionLockRecord(
+            pid: pid,
+            executablePath: executableURL?.path ?? "wine",
+            bottlePath: bottle.rootURL.path,
+            startedAtEpoch: Date().timeIntervalSince1970
+        )
+        let data = try JSONEncoder().encode(record)
+        try data.write(to: lockFileURL(for: bottle), options: .atomic)
     }
 
     private func readLockPID(for bottle: Bottle) -> pid_t? {
-        guard let raw = try? String(contentsOf: lockFileURL(for: bottle), encoding: .utf8),
-              let pid = pid_t(raw.trimmingCharacters(in: .whitespacesAndNewlines)) else {
+        guard let data = try? Data(contentsOf: lockFileURL(for: bottle)) else {
             return nil
         }
-        return pid
+        if let record = try? JSONDecoder().decode(SessionLockRecord.self, from: data) {
+            guard isProcessAlive(record.pid), verifyProcessIdentity(pid: record.pid, expectedExecutable: record.executablePath) else {
+                return nil
+            }
+            return record.pid
+        }
+        if let raw = String(data: data, encoding: .utf8),
+           let pid = pid_t(raw.trimmingCharacters(in: .whitespacesAndNewlines)),
+           isProcessAlive(pid),
+           verifyProcessIdentity(pid: pid, expectedExecutable: "wine") {
+            return pid
+        }
+        return nil
+    }
+
+    private func verifyProcessIdentity(pid: pid_t, expectedExecutable: String) -> Bool {
+        var buffer = [CChar](repeating: 0, count: Int(MAXPATHLEN) * 4)
+        let len = proc_pidpath(pid, &buffer, UInt32(buffer.count))
+        guard len > 0 else { return false }
+        let actualPath = String(decoding: buffer.prefix(Int(len)).map { UInt8(bitPattern: $0) }, as: UTF8.self).lowercased()
+        return actualPath.contains("wine") || actualPath == expectedExecutable.lowercased()
     }
 
     private func removeLockFile(for bottle: Bottle) {

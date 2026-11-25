@@ -91,7 +91,7 @@ public struct SteamCompatibilityProfile: Codable, Sendable {
         schemaVersion: String = "1.0.0",
         activeProfiles: [SteamCompatibilityProfileID],
         cefRenderMode: CEFRenderMode = .gpuDefault,
-        disableCEFSandbox: Bool = true,
+        disableCEFSandbox: Bool = false,
         wineEnvironment: [String: String] = [:],
         dllOverrides: [String: String] = [:],
         steamArguments: [String] = [],
@@ -118,10 +118,11 @@ public struct SteamCompatibilityProfile: Codable, Sendable {
     }
 
     /// Synthesizes a composable configuration from a list of profiles.
+    /// Keeps Chromium sandbox enabled by default (`disableCEFSandbox = false`) unless explicitly opted in.
     public static func compose(
         profiles: [SteamCompatibilityProfileID],
-        cefRenderMode: CEFRenderMode = .disableGPU,
-        disableCEFSandbox: Bool = true,
+        cefRenderMode: CEFRenderMode = .gpuDefault,
+        disableCEFSandbox: Bool = false,
         dns64Detected: Bool = false
     ) -> SteamCompatibilityProfile {
         var env: [String: String] = [
@@ -196,12 +197,12 @@ public struct SteamCompatibilityProfile: Codable, Sendable {
         )
     }
 
-    /// Default recommended profile stack for Apple Silicon Wine 11.21.
-    public static func defaultAppleSiliconStack(dns64Detected: Bool) -> SteamCompatibilityProfile {
+    /// Default recommended profile stack for Apple Silicon Wine 11.21 (keeps CEF sandbox enabled by default).
+    public static func defaultAppleSiliconStack(dns64Detected: Bool, disableCEFSandbox: Bool = false) -> SteamCompatibilityProfile {
         var list: [SteamCompatibilityProfileID] = [.wineD3DOpenGL, .cefSoftwareRender]
         if dns64Detected {
             list.append(.localhostDNSOverride)
         }
-        return compose(profiles: list, cefRenderMode: .disableGPU, disableCEFSandbox: true, dns64Detected: dns64Detected)
+        return compose(profiles: list, cefRenderMode: .disableGPU, disableCEFSandbox: disableCEFSandbox, dns64Detected: dns64Detected)
     }
 }

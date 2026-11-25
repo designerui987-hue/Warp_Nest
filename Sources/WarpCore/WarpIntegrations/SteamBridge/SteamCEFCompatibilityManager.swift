@@ -105,9 +105,11 @@ public actor SteamCEFCompatibilityManager {
         return digest.map { String(format: "%02x", $0) }.joined()
     }
 
-    /// Installs a reversible wrapper binary over `steamwebhelper.exe` after backing up the original
-    /// to `steamwebhelper.original.exe`. Fails safely if backup or wrapper is invalid.
-    public func installWebhelperWrapper(wrapperBinaryURL: URL, in bottle: Bottle) throws {
+    /// Experimental research-only wrapper installer; blocked in normal production workflows unless `experimentalOptIn` is true.
+    public func installWebhelperWrapper(wrapperBinaryURL: URL, in bottle: Bottle, experimentalOptIn: Bool = false) throws {
+        guard experimentalOptIn else {
+            throw SteamIntegrationError.executionFailed("Webhelper executable replacement is disabled in production workflows (P0-011). Pass experimentalOptIn: true only for isolated research.")
+        }
         guard fileManager.fileExists(atPath: wrapperBinaryURL.path) else {
             throw SteamIntegrationError.executionFailed("Webhelper wrapper binary not found at: \(wrapperBinaryURL.path)")
         }

@@ -69,17 +69,18 @@ public actor ProcessSupervisor {
             timeoutSeconds: timeoutSeconds
         )
 
+        let cleanArgs = arguments.map { BottlePathValidator.sanitizeLog($0) }
         let cleanStdout = BottlePathValidator.sanitizeLog(output.standardOutput)
         let cleanStderr = BottlePathValidator.sanitizeLog(output.standardError)
 
         let record = ExecutionLogRecord(
             executable: executableURL.lastPathComponent,
-            arguments: arguments,
+            arguments: cleanArgs,
             prefixPath: environment["WINEPREFIX"] ?? "N/A",
-            exitCode: output.exitCode,
+            exitCode: output.timedOut ? -1 : output.exitCode,
             durationSeconds: output.durationSeconds,
             standardOutput: cleanStdout,
-            standardError: cleanStderr
+            standardError: output.timedOut ? "[TIMED OUT]\n" + cleanStderr : cleanStderr
         )
 
         // Write log file

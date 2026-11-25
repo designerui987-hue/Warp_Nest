@@ -13,9 +13,12 @@ struct SteamIntegrationTests {
         let steam = SteamIntegration(bottle: bottle, engine: engine)
 
         let argsDefault = await steam.recommendedSteamArguments(smallMode: false)
-        #expect(argsDefault.contains("-no-cef-sandbox"))
+        #expect(!argsDefault.contains("-no-cef-sandbox"))
         #expect(!argsDefault.contains("-no-browser"))
         #expect(!argsDefault.contains("-gamepadui"))
+
+        let argsOptIn = await steam.recommendedSteamArguments(includeNoSandbox: true)
+        #expect(argsOptIn.contains("-no-cef-sandbox"))
 
         let argsGamepad = await steam.recommendedSteamArguments(gamepadUI: true)
         #expect(argsGamepad.contains("-gamepadui"))

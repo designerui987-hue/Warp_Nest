@@ -17,14 +17,16 @@ DEFAULT_URL="https://github.com/Gcenx/macOS_Wine_builds/releases/download/${DEFA
 
 LOCAL_TARBALL=""
 EXPECTED_SHA256=""
+ALLOW_UNVERIFIED_LOCAL="false"
 
 usage() {
     echo "Usage: $0 [options]"
     echo ""
     echo "Options:"
-    echo "  --local <path>     Extract an already-downloaded Wine tarball (.tar.xz or .tar.gz)"
-    echo "  --sha256 <hex>     Expected SHA-256 checksum for archive verification"
-    echo "  --version <ver>    Specify Wine version to download (default: ${DEFAULT_RELEASE_VERSION})"
+    echo "  --local <path>              Extract an already-downloaded Wine tarball (.tar.xz or .tar.gz)"
+    echo "  --sha256 <hex>              Expected SHA-256 checksum (REQUIRED for remote downloads)"
+    echo "  --allow-unverified-local    Allow local archive without --sha256 (developer testing only)"
+    echo "  --version <ver>             Specify Wine version to download (default: ${DEFAULT_RELEASE_VERSION})"
     echo "  --url <url>        Specify direct download URL"
     echo "  --target <dir>     Destination directory (default: ${DEFAULT_TARGET_DIR})"
     echo "  --help             Show this help message"
@@ -40,6 +42,10 @@ while [[ $# -gt 0 ]]; do
         --sha256)
             EXPECTED_SHA256="$2"
             shift 2
+            ;;
+        --allow-unverified-local)
+            ALLOW_UNVERIFIED_LOCAL="true"
+            shift 1
             ;;
         --version)
             DEFAULT_RELEASE_VERSION="$2"
@@ -94,9 +100,13 @@ if [[ -n "${EXPECTED_SHA256}" ]]; then
         exit 1
     fi
     echo "SHA-256 verified: ${ACTUAL_SHA256}"
-else
-    echo "WARNING: No --sha256 provided; printing computed digest for auditability:"
+elif [[ -n "${LOCAL_TARBALL}" && "${ALLOW_UNVERIFIED_LOCAL}" == "true" ]]; then
+    echo "Developer local override: computing SHA-256 for audit log:"
     shasum -a 256 "${SOURCE_ARCHIVE}"
+else
+    echo "SECURITY ERROR: --sha256 <hex> is required for runtime verification (P0-002)."
+    [[ -z "${LOCAL_TARBALL}" ]] && rm -rf "${TEMP_DIR}"
+    exit 1
 fi
 
 echo "Validating archive entries against path traversal..."
@@ -111,8 +121,6 @@ EXTRACT_TMP=$(mktemp -d /tmp/warpnest_extract.XXXXXX)
 tar --no-same-owner -xf "${SOURCE_ARCHIVE}" -C "${EXTRACT_TMP}"
 
 # Detect extraction layout
-# Some archives contain a top-level app bundle (e.g., 'Wine Staging.app/Contents/Resources/wine')
-# Others contain bin/ and lib/ directly.
 FOUND_WINE_DIR=""
 if [[ -f "${EXTRACT_TMP}/bin/wine" || -f "${EXTRACT_TMP}/bin/wine64" ]]; then
     FOUND_WINE_DIR="${EXTRACT_TMP}"
@@ -128,20 +136,38 @@ else
     exit 1
 fi
 
-echo "Deploying verified engine to: ${DEFAULT_TARGET_DIR}"
-rm -rf "${DEFAULT_TARGET_DIR}"
+# Staged deployment & behavioral verification BEFORE touching existing target (P0-003, P0-005)
+STAGING_DIR="${DEFAULT_TARGET_DIR}.staging"
+BACKUP_DIR="${DEFAULT_TARGET_DIR}.backup"
+rm -rf "${STAGING_DIR}"
 mkdir -p "$(dirname "${DEFAULT_TARGET_DIR}")"
-cp -R "${FOUND_WINE_DIR}" "${DEFAULT_TARGET_DIR}"
+cp -R "${FOUND_WINE_DIR}" "${STAGING_DIR}"
 
-# Ensure wine64 symlink exists if only wine is present
-if [[ -f "${DEFAULT_TARGET_DIR}/bin/wine" && ! -f "${DEFAULT_TARGET_DIR}/bin/wine64" ]]; then
-    ln -s "wine" "${DEFAULT_TARGET_DIR}/bin/wine64"
+if [[ -f "${STAGING_DIR}/bin/wine" && ! -f "${STAGING_DIR}/bin/wine64" ]]; then
+    ln -s "wine" "${STAGING_DIR}/bin/wine64"
 fi
 
-# Remove quarantine flags if any
-xattr -rd com.apple.quarantine "${DEFAULT_TARGET_DIR}" 2>/dev/null || true
+if ! "${STAGING_DIR}/bin/wine" --version; then
+    echo "ERROR: Staged Wine binary failed behavioral 'wine --version' check; keeping existing runtime."
+    rm -rf "${STAGING_DIR}" "${EXTRACT_TMP}"
+    [[ -z "${LOCAL_TARBALL}" ]] && rm -rf "${TEMP_DIR}"
+    exit 1
+fi
 
-# Clean up
+if [[ -d "${DEFAULT_TARGET_DIR}" ]]; then
+    rm -rf "${BACKUP_DIR}"
+    mv "${DEFAULT_TARGET_DIR}" "${BACKUP_DIR}"
+fi
+if mv "${STAGING_DIR}" "${DEFAULT_TARGET_DIR}"; then
+    rm -rf "${BACKUP_DIR}"
+    echo "Atomically activated verified runtime at: ${DEFAULT_TARGET_DIR}"
+else
+    echo "ERROR: Activation failed; rolling back previous runtime."
+    [[ -d "${BACKUP_DIR}" ]] && mv "${BACKUP_DIR}" "${DEFAULT_TARGET_DIR}"
+    exit 1
+fi
+
+# Clean up (P0-004: never strip com.apple.quarantine automatically)
 rm -rf "${EXTRACT_TMP}"
 [[ -z "${LOCAL_TARBALL}" ]] && rm -rf "${TEMP_DIR}"
 

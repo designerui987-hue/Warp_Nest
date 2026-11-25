@@ -56,13 +56,42 @@ public final class WineEngine: CompatibilityEngineProtocol, @unchecked Sendable 
             )
         }
 
-        return EngineValidationResult(
-            status: .verified,
-            engineVersion: engineVersion,
-            isExecutable: true,
-            missingDependencies: [],
-            diagnosticNotes: "Wine runtime binaries verified and executable."
-        )
+        // Behavioral verification (P0-005): execute `wine --version` with bounded timeout
+        let sup = SteamProcessSupervisor()
+        do {
+            let out = try await sup.runAsync(
+                executableURL: binaryURL,
+                arguments: ["--version"],
+                environment: [:],
+                workingDirectory: nil,
+                timeoutSeconds: 8.0
+            )
+            let reportedVersion = out.standardOutput.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard out.exitCode == 0, !out.timedOut, !reportedVersion.isEmpty else {
+                return EngineValidationResult(
+                    status: .blocked,
+                    engineVersion: engineVersion,
+                    isExecutable: true,
+                    missingDependencies: [],
+                    diagnosticNotes: "Wine binary present, but behavioral '--version' check failed (exit=\(out.exitCode), timedOut=\(out.timedOut))."
+                )
+            }
+            return EngineValidationResult(
+                status: .verified,
+                engineVersion: reportedVersion,
+                isExecutable: true,
+                missingDependencies: [],
+                diagnosticNotes: "Wine runtime behaviorally verified (\(reportedVersion))."
+            )
+        } catch {
+            return EngineValidationResult(
+                status: .blocked,
+                engineVersion: engineVersion,
+                isExecutable: true,
+                missingDependencies: [],
+                diagnosticNotes: "Wine behavioral validation failed: \(error.localizedDescription)"
+            )
+        }
     }
 
     /// Executes a Windows binary or Wine builtin utility inside an isolated bottle.

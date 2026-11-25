@@ -141,8 +141,10 @@ for w in windows {
             print("  Capture Saved: \(winSavePath)")
             print("  Analysis: Non-Dark: \(String(format: "%.1f", analysis.nonDarkPercent))% | Mean Brightness: \(String(format: "%.1f", analysis.meanBrightness)) | Verdict: \(analysis.verdict)")
             
-            let isSteamTitle = w.name.lowercased().contains("steam") || w.name.lowercased().contains("sign in")
-            if analysis.verdict == "RENDERED_UI" && isSteamTitle {
+            // Require meaningful login/library dimensions (> 550x350) so 394x129 bootstrap progress dialogs never false-pass.
+            let isFullSteamWindow = w.bounds.width >= 550 && w.bounds.height >= 350
+            let isSteamTitle = (w.name.lowercased().contains("steam") || w.name.lowercased().contains("sign in")) && !w.name.lowercased().hasSuffix(".exe")
+            if analysis.verdict == "RENDERED_UI" && isSteamTitle && isFullSteamWindow && w.isOnscreen {
                 anyVisibleRendered = true
                 print("  ==> SUCCESS: Visible rendered Steam UI confirmed for window \(w.id) ('\(w.name)')!")
             }

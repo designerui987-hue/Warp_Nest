@@ -47,8 +47,8 @@ public actor SteamHealthMonitor {
         self.fileManager = fileManager
     }
 
-    /// Queries WindowServer for Wine/Steam windows, excluding unrelated IDE/terminal windows and debugger dialogs.
-    public nonisolated func inspectSteamWindows() -> [SteamWindowDescriptor] {
+    /// Queries WindowServer for Wine/Steam windows, optionally scoped to exact session PIDs.
+    public nonisolated func inspectSteamWindows(sessionPIDs: Set<pid_t>? = nil) -> [SteamWindowDescriptor] {
         guard let list = CGWindowListCopyWindowInfo([.optionAll], kCGNullWindowID) as? [[String: Any]] else {
             return []
         }
@@ -60,6 +60,10 @@ public actor SteamHealthMonitor {
             let pid = info[kCGWindowOwnerPID as String] as? pid_t ?? 0
             let id = info[kCGWindowNumber as String] as? CGWindowID ?? 0
             let isOnscreen = info[kCGWindowIsOnscreen as String] as? Bool ?? false
+
+            if let sessionPIDs, !sessionPIDs.isEmpty, !sessionPIDs.contains(pid) {
+                continue
+            }
 
             let ownerLower = owner.lowercased()
             if ownerLower.contains("antigravity") || ownerLower.contains("xcode") || ownerLower.contains("terminal") {
@@ -88,8 +92,8 @@ public actor SteamHealthMonitor {
     }
 
     /// Collects a point-in-time health snapshot from WindowServer and Steam's `logs/` directory.
-    public func snapshot(bottle: Bottle) -> SteamHealthSnapshot {
-        let windows = inspectSteamWindows()
+    public func snapshot(bottle: Bottle, sessionPIDs: Set<pid_t>? = nil) -> SteamHealthSnapshot {
+        let windows = inspectSteamWindows(sessionPIDs: sessionPIDs)
         let steamLogsDir = bottle.driveCURL.appendingPathComponent("Program Files (x86)/Steam/logs")
         let cefLog = (try? String(contentsOf: steamLogsDir.appendingPathComponent("cef_log.txt"), encoding: .utf8)) ?? ""
         let webhelperLog = (try? String(contentsOf: steamLogsDir.appendingPathComponent("webhelper.txt"), encoding: .utf8)) ?? ""
